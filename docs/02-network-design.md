@@ -23,7 +23,19 @@
 
 **Interface naming note:** pfSense auto-assigns interfaces as OPT1, OPT2, etc. All were renamed via their Description field to the clean zone names above. This only changes the display label — the underlying pfSense config still references `opt1`–`opt6` internally. WireGuard's interface was specifically named `WIREGUARDNET` rather than `WIREGUARD` to avoid colliding with the name of the WireGuard package's own menu tab.
 
-**Why Management has no VLAN tag:** an initial design tagged Management as VLAN 10, but pfSense rejected this because the physical LAN interface already held the `10.10.10.1/24` address from initial setup. Rather than force a redundant tagged interface, the existing native/untagged LAN interface was kept as the Management zone directly — a standard, valid pattern (native network as the trusted/management segment, additional VLANs layered on top for everything else). See [ADR-001](04-adr/001-drop-management-vlan.md).
+**Why Management has no VLAN tag:** an initial design tagged Management as VLAN 10, but pfSense rejected this because the physical LAN interface already held the `10.10.10.1/24` address from initial setup. Rather than force a redundant tagged interface, the existing native/untagged LAN interface was kept as the Management zone directly — a standard, valid pattern (native network as the trusted/management segment, additional VLANs layered on top for everything else). See [ADR-006](adr/006-drop-management-vlan.md).
+
+**A note on dual-homing, if you're cross-referencing with Project 2:**
+Kali-Attacker and Ubuntu-Victim each keep their native, DHCP-assigned
+address on the untagged Management LAN (`10.10.10.150` / `.151`)
+*alongside* the manually-tagged VLAN sub-interface described below
+(`10.10.30.10` / `10.10.20.10`). The Management-LAN address is what
+[soc-lab-wazuh](https://github.com/sonmez-ozan/soc-lab-wazuh) uses for
+agent registration and every screenshot in that repo — the tagged VLAN
+address is what's used for the zone-isolation testing in this repo. Same
+two machines, two interfaces, two IPs, both verified live simultaneously
+(`ip a` on each host shows both `eth0`/`enp0s3` and its `.20`/`.30`
+sub-interface up at the same time).
 
 ## Why Some Zones Are VLAN-Tagged and Some Are Dedicated NICs
 
@@ -34,7 +46,7 @@
 | Metasploitable2 | Dedicated NIC (soclab-legacy) | Ubuntu 8.04-based; VLAN tooling (`vconfig`) unavailable and its package repos are dead — cannot install `8021q` support through any normal channel |
 | Windows 11 | Dedicated NIC (soclab-win) | VirtualBox's emulated Intel PRO/1000 NIC driver exposes a "Priority & VLAN" on/off toggle but no field to set an actual VLAN ID — a driver limitation, not a missing configuration step |
 
-Both non-taggable hosts get the same treatment: their own dedicated, untagged VirtualBox Internal Network, wired to its own pfSense interface, with the same zone-based firewall policy applied as the tagged VLANs. See [ADR-002](04-adr/002-vlan-tagging-vs-separate-networks.md) and [ADR-003](04-adr/003-legacy-and-windows-zones-for-non-taggable-hosts.md).
+Both non-taggable hosts get the same treatment: their own dedicated, untagged VirtualBox Internal Network, wired to its own pfSense interface, with the same zone-based firewall policy applied as the tagged VLANs. See [ADR-007](adr/007-vlan-tagging-vs-separate-networks.md) and [ADR-008](adr/008-legacy-and-windows-zones-for-non-taggable-hosts.md).
 
 **A hardware note on adding a 5th zone:** VirtualBox's Settings GUI only exposes 4 network adapter tabs per VM. Since pfSense needed a 5th (for the Windows zone), it was added via the command line instead:
 ```bash
@@ -59,7 +71,7 @@ Aliases used: `Management_Net` = `10.10.10.0/24`, `Victims_Net` = `10.10.20.0/24
 | HOSTACCESS | 192.168.56.1 | 192.168.56.10 | Host → pfSense GUI (HTTPS) + ping |
 | HOSTACCESS | any | this firewall, UDP/51820 | Allow WireGuard handshakes |
 
-**Policy summary:** Attacker can reach every other zone (to simulate attacks). Victims can reach out but nothing can reach *in* to Victims except Attacker, Legacy, and Windows explicitly. Nothing reaches Attacker from any other zone — pfSense's default-deny handles this with no explicit rule needed. This asymmetry was verified directly (see [Testing](02-testing.md), Test 4).
+**Policy summary:** Attacker can reach every other zone (to simulate attacks). Victims can reach out but nothing can reach *in* to Victims except Attacker, Legacy, and Windows explicitly. Nothing reaches Attacker from any other zone — pfSense's default-deny handles this with no explicit rule needed. This asymmetry was verified directly (see [Testing](03-testing.md), Test 4).
 
 **A rule-ordering lesson learned:** when tightening an initially permissive Attacker rule, a new properly-scoped rule was added *below* the old permissive one — since pfSense matches top-to-bottom and stops at first match, the old rule kept winning until it was explicitly deleted. Always review the full rule list after editing, not just confirm the new rule exists.
 
