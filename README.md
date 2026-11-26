@@ -4,6 +4,8 @@ A segmented, VLAN-aware home SOC lab built in VirtualBox — the network and VM 
 
 This is Project 1: the network, firewall, and core VMs. Nothing else lives in this repo — later tools each get their own repository.
 
+> **Update (November 2026):** This lab was migrated from VirtualBox on a Windows PC to a dedicated physical server (Dell OptiPlex 5060, i5-8500, 16GB RAM, 512GB NVMe SSD) running Proxmox VE. The zones, IPs, and VM roles below are unchanged — only the hypervisor and host hardware are different. See [`docs/06-proxmox-migration.md`](docs/06-proxmox-migration.md) for what the move broke and how each issue was diagnosed and fixed.
+
 ## Overview
 
 pfSense sits at the center and enforces policy between four zones:
@@ -66,6 +68,7 @@ Kali and Ubuntu tag their own traffic (802.1Q) and share one trunked network. Me
 - [`docs/04-installation/`](docs/04-installation) — per-VM build steps
 - [`docs/adr/`](docs/adr) — architecture decision records
 - [`docs/05-lessons-learned.md`](docs/05-lessons-learned.md) — troubleshooting notes worth keeping
+- [`docs/06-proxmox-migration.md`](docs/06-proxmox-migration.md) — moving the whole lab from VirtualBox to a physical Proxmox VE server
 - [`scripts/`](scripts) — automation to reproduce the network setup
 - [`configs/`](configs) — firewall rule reference and pfSense config export instructions
 
@@ -75,6 +78,6 @@ Not in this repo. Real values live in a local, gitignored `credentials.local.md`
 
 ## Stack
 
-VirtualBox · pfSense CE · Kali Linux · Ubuntu Server · Metasploitable2 · Windows 11 · WireGuard
+Proxmox VE (current physical host) · VirtualBox (original build) · pfSense CE · Kali Linux · Ubuntu Server · Metasploitable2 · Windows 11 · WireGuard
 
 Part of a larger portfolio: Wazuh (SIEM), Suricata (NIDS), Greenbone/OpenVAS (vuln scanning), TheHive/Cortex (IR), attack simulation, Velociraptor — each in its own repo, built on this infrastructure.
