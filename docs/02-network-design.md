@@ -9,6 +9,8 @@
 
 ## Final Architecture
 
+This table is the original VirtualBox build. The zones and subnets are the same on Proxmox, but the interfaces have new names. The current ones are in the [README](../README.md#network-architecture).
+
 ![Network Topology](../diagrams/network-topology.png)
 
 | Zone | pfSense Interface | Underlying Port | VirtualBox Network | Subnet | Gateway | Tagged? |
@@ -25,17 +27,7 @@
 
 **Why Management has no VLAN tag:** an initial design tagged Management as VLAN 10, but pfSense rejected this because the physical LAN interface already held the `10.10.10.1/24` address from initial setup. Rather than force a redundant tagged interface, the existing native/untagged LAN interface was kept as the Management zone directly — a standard, valid pattern (native network as the trusted/management segment, additional VLANs layered on top for everything else). See [ADR-006](adr/006-drop-management-vlan.md).
 
-**A note on dual-homing, if you're cross-referencing with Project 2:**
-Kali-Attacker and Ubuntu-Victim each keep their native, DHCP-assigned
-address on the untagged Management LAN (`10.10.10.150` / `.151`)
-*alongside* the manually-tagged VLAN sub-interface described below
-(`10.10.30.10` / `10.10.20.10`). The Management-LAN address is what
-[soc-lab-wazuh](https://github.com/sonmez-ozan/soc-lab-wazuh) uses for
-agent registration and every screenshot in that repo — the tagged VLAN
-address is what's used for the zone-isolation testing in this repo. Same
-two machines, two interfaces, two IPs, both verified live simultaneously
-(`ip a` on each host shows both `eth0`/`enp0s3` and its `.20`/`.30`
-sub-interface up at the same time).
+**One address per machine:** in the original build, Kali-Attacker and Ubuntu-Victim also kept an address on the Management network next to their VLAN address, and screenshots in [soc-lab-wazuh](https://github.com/sonmez-ozan/soc-lab-wazuh) show those older addresses. That let both machines reach the SIEM without passing the firewall, so I removed it in January 2027. Each machine now has only its zone address, and its Wazuh agent goes through pfSense. See [Segmentation Review](07-segmentation-review.md).
 
 ## Why Some Zones Are VLAN-Tagged and Some Are Dedicated NICs
 
@@ -58,20 +50,27 @@ The adapter is fully functional even though it never appears in the GUI dialog �
 
 Aliases used: `Management_Net` = `10.10.10.0/24`, `Victims_Net` = `10.10.20.0/24`, `Attacker_Net` = `10.10.30.0/24`.
 
-| Interface | Source | Destination | Purpose |
-|---|---|---|---|
-| ATTACKER | Attacker_Net | Victims_Net | Allow Attacker to reach Victims |
-| ATTACKER | Attacker_Net | 10.10.40.0/24 | Allow Attacker to reach Legacy zone |
-| ATTACKER | Attacker_Net | 10.10.50.0/24 | Allow Attacker to reach Windows zone |
-| VICTIMS | 10.10.20.0/24 | any | Allow Victims outbound |
-| LEGACY | 10.10.40.0/24 | any | Allow Legacy outbound |
-| LEGACY | 10.10.40.0/24 | 10.10.20.0/24 | Allow Legacy to reach Victims |
-| WIN | 10.10.50.0/24 | any | Allow Windows zone outbound |
-| WIN | 10.10.50.0/24 | 10.10.20.0/24 | Allow Windows zone to reach Victims |
-| HOSTACCESS | 192.168.56.1 | 192.168.56.10 | Host → pfSense GUI (HTTPS) + ping |
-| HOSTACCESS | any | this firewall, UDP/51820 | Allow WireGuard handshakes |
+ATTACKER, VICTIMS and WIN follow the same order from top to bottom. pfSense stops at the first rule that matches, so the blocks have to sit above the internet rules.
 
-**Policy summary:** Attacker can reach every other zone (to simulate attacks). Victims can reach out but nothing can reach *in* to Victims except Attacker, Legacy, and Windows explicitly. Nothing reaches Attacker from any other zone — pfSense's default-deny handles this with no explicit rule needed. This asymmetry was verified directly (see [Testing](03-testing.md), Test 4).
+| Order | Rule | Why |
+|---|---|---|
+| 1 | Block the firewall itself on TCP 80 and 443 | Lab machines should not reach the pfSense login page |
+| 2 | Block the home network (WAN subnets) | Attack traffic stays inside the lab |
+| 3 | Allow TCP 1514 and 1515 to 10.10.10.10 | The Wazuh agent needs these two ports |
+| 4 | Block the management network (LAN subnets) | Protects the SIEM and the management side |
+| 5 | Allow DNS, HTTP and HTTPS to any | Updates and package installs |
+| 6 | Allow the zone's own lab traffic | See below |
+
+Lab traffic allowed between zones:
+
+| From | To |
+|---|---|
+| Attacker | Victims, Legacy, Windows |
+| Legacy | Victims |
+| Windows | Victims |
+| Victims | No other lab zone |
+
+Nothing can open a connection to Attacker, because no rule allows it and pfSense denies by default (see [Testing](03-testing.md), Test 4). The full rule list is in [`configs/firewall-rules-summary.md`](../configs/firewall-rules-summary.md), and the reason for each block is in the [Segmentation Review](07-segmentation-review.md).
 
 **A rule-ordering lesson learned:** when tightening an initially permissive Attacker rule, a new properly-scoped rule was added *below* the old permissive one — since pfSense matches top-to-bottom and stops at first match, the old rule kept winning until it was explicitly deleted. Always review the full rule list after editing, not just confirm the new rule exists.
 
