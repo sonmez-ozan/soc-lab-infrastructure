@@ -82,6 +82,9 @@ network:
       dhcp4: true
 ```
 
+**Update, January 2027:** `ens18` no longer takes an address. It gave this machine a
+direct path into the management network. See [Segmentation Review](07-segmentation-review.md).
+
 Also had to enable DHCP on pfSense's VICTIMS interface (Services -> DHCP
 Server -> VICTIMS), which was disabled by default — the VLAN sub-interface
 came up with a link-local IPv6 address only until that was fixed.

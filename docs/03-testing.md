@@ -103,3 +103,13 @@ xfreerdp /v:10.10.50.100 /u:<user> /p:<password> /cert:ignore
 **Result:** ✅ All six pings — 0% packet loss. RDP session established successfully. Every VM's networking is now fully persistent with no manual steps required after a reboot.
 
 **Status: this closes out the "Fix Ubuntu VLAN persistence," "Fix Metasploitable2 persistence," and "Full reboot test" items from the original outstanding-tasks list.**
+
+## Test 10: Zone Isolation After the Migration (January 2027)
+
+**Goal:** confirm that lab zones cannot reach the SIEM dashboard, the home network or the pfSense login page, while agents, updates and attack paths keep working.
+
+**First result:** failed. Kali and Ubuntu-Victim could both open the Wazuh dashboard, and Ubuntu-Victim could open the home router page.
+
+**After the fixes:** passed from Kali, Ubuntu-Victim and Windows 11. A simulated SSH brute force from Kali was detected by Suricata and blocked by Wazuh.
+
+Problems, fixes, screenshots and the full results table: [Segmentation Review](07-segmentation-review.md).

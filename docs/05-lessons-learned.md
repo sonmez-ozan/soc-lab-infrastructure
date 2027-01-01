@@ -2,6 +2,15 @@
 
 Troubleshooting notes from this build, written close to when each issue happened rather than reconstructed afterward.
 
+## Working Is Not the Same as Isolated
+
+After the move to Proxmox the lab worked, so I assumed the zones were fine. When I tested them in January 2027, Kali and Ubuntu-Victim could both open the SIEM dashboard. Two separate causes produced the same symptom:
+
+- **Firewall rules:** "allow HTTPS to any" was meant for the internet but also covered every internal network.
+- **Second address:** both machines also had an address inside the management network, so their traffic never reached the firewall. Fixing only the rules would have looked correct in pfSense and changed nothing.
+
+**Lesson:** test what should fail, not only what should work, and check how many networks a machine is on before trusting the firewall. Full write-up: [Segmentation Review](07-segmentation-review.md).
+
 ## The Ubuntu VLAN Saga
 
 The single most time-consuming problem in this entire project. A timeline of what was tried and what actually mattered:

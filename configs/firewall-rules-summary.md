@@ -1,52 +1,74 @@
 # Firewall Rules Summary
 
-Standalone reference for every pfSense alias and inter-zone firewall rule in this lab. Source of truth for the *policy*; see `docs/02-network-design.md` for the reasoning behind it, and `docs/02-testing.md` for the tests that verified it actually behaves this way.
+Current pfSense rules for each lab zone, as of January 1, 2027. The reasoning is in [`docs/02-network-design.md`](../docs/02-network-design.md), and the review that led to these rules is in [`docs/07-segmentation-review.md`](../docs/07-segmentation-review.md).
 
-## Aliases
+Rules are listed in the order pfSense checks them. The first match wins, and anything not listed is denied by default.
 
-| Name | Type | Value |
-|---|---|---|
-| `Management_Net` | Network(s) | `10.10.10.0/24` |
-| `Victims_Net` | Network(s) | `10.10.20.0/24` |
-| `Attacker_Net` | Network(s) | `10.10.30.0/24` |
+## Aliases and built-in names
 
-## Rules by Interface
+| Name | Value |
+|---|---|
+| `Attacker_Net` | 10.10.30.0/24 |
+| `Victims_Net` | 10.10.20.0/24 |
+| `Management_Net` | 10.10.10.0/24 |
+| LAN subnets | The management network, 10.10.10.0/24 |
+| WAN subnets | The home network that pfSense is connected to |
+| This Firewall (self) | Every address pfSense itself has |
 
-### ATTACKER
-| Action | Protocol | Source | Destination | Description |
-|---|---|---|---|---|
-| Pass | Any | Attacker_Net | Victims_Net | Allow Attacker to reach Victims |
-| Pass | Any | Attacker_Net | `10.10.40.0/24` | Allow Attacker to reach Legacy zone |
-| Pass | Any | Attacker_Net | `10.10.50.0/24` | Allow Attacker to reach Windows zone |
+## ATTACKER
 
-### VICTIMS
-| Action | Protocol | Source | Destination | Description |
-|---|---|---|---|---|
-| Pass | Any | `10.10.20.0/24` | any | Allow Victims outbound |
+| # | Action | Protocol | Destination | Port | Purpose |
+|---|---|---|---|---|---|
+| 1 | Block | TCP | This Firewall | 80 | pfSense login page |
+| 2 | Block | TCP | This Firewall | 443 | pfSense login page |
+| 3 | Block | Any | WAN subnets | Any | Home network |
+| 4 | Pass | TCP | 10.10.10.10 | 1514-1515 | Wazuh agent to manager |
+| 5 | Block | Any | LAN subnets | Any | Management network |
+| 6 | Pass | UDP | Any | 53 | DNS |
+| 7 | Pass | TCP | Any | 80 | Package installs |
+| 8 | Pass | TCP | Any | 443 | Package installs |
+| 9 | Pass | Any | 10.10.50.0/24 | Any | Attacker to Windows |
+| 10 | Pass | Any | 10.10.40.0/24 | Any | Attacker to Legacy |
+| 11 | Pass | Any | `Victims_Net` | Any | Attacker to Victims |
 
-*(No rule permits Victims → Attacker. This is intentional — pfSense's default-deny handles it. Verified in `docs/02-testing.md`, Test 4.)*
+## VICTIMS
 
-### LEGACY
-| Action | Protocol | Source | Destination | Description |
-|---|---|---|---|---|
-| Pass | Any | `10.10.40.0/24` | any | Allow Legacy outbound |
-| Pass | Any | `10.10.40.0/24` | `10.10.20.0/24` | Allow Legacy to reach Victims |
+| # | Action | Protocol | Destination | Port | Purpose |
+|---|---|---|---|---|---|
+| 1 | Block | TCP | This Firewall | 80 | pfSense login page |
+| 2 | Block | TCP | This Firewall | 443 | pfSense login page |
+| 3 | Block | Any | WAN subnets | Any | Home network |
+| 4 | Pass | TCP | 10.10.10.10 | 1514-1515 | Wazuh agent to manager |
+| 5 | Block | Any | LAN subnets | Any | Management network |
+| 6 | Pass | TCP | Any | 80 | Package installs |
+| 7 | Pass | UDP | Any | 53 | DNS |
+| 8 | Pass | TCP | Any | 443 | Package installs |
 
-### WIN
-| Action | Protocol | Source | Destination | Description |
-|---|---|---|---|---|
-| Pass | Any | `10.10.50.0/24` | any | Allow Windows zone outbound |
-| Pass | Any | `10.10.50.0/24` | `10.10.20.0/24` | Allow Windows zone to reach Victims |
+## WIN
 
-### HOSTACCESS
-| Action | Protocol | Source | Destination | Description |
-|---|---|---|---|---|
-| Pass | TCP | `192.168.56.1` | `192.168.56.10:443` | Host → pfSense GUI (HTTPS) |
-| Pass | ICMP | `192.168.56.1` | `192.168.56.10` | Host → pfSense (ping) |
-| Pass | UDP | any | This Firewall, port 51820 | Allow WireGuard handshakes |
+| # | Action | Protocol | Destination | Port | Purpose |
+|---|---|---|---|---|---|
+| 1 | Block | TCP | This Firewall | 80 | pfSense login page |
+| 2 | Block | TCP | This Firewall | 443 | pfSense login page |
+| 3 | Block | Any | WAN subnets | Any | Home network |
+| 4 | Pass | TCP | 10.10.10.10 | 1514-1515 | Wazuh agent to manager |
+| 5 | Block | Any | LAN subnets | Any | Management network |
+| 6 | Pass | TCP | Any | 443 | Updates |
+| 7 | Pass | TCP | Any | 80 | Updates |
+| 8 | Pass | UDP | Any | 53 | DNS |
+| 9 | Pass | Any | VICTIMS subnets | Any | Windows to Victims |
 
-## Policy Summary
+## LEGACY
 
-- **Attacker** can reach every other zone (Victims, Legacy, Windows) — this is deliberate, it's the zone used to simulate attack traffic.
-- **Victims, Legacy, and Windows** can each reach outbound and reach Victims specifically (for future monitoring/agent traffic), but cannot initiate connections to Attacker or to each other beyond what's listed above.
-- **Everything not explicitly listed above is denied** by pfSense's default-deny policy — no rule needed to enforce this, it's the baseline behavior of every interface.
+| # | Action | Protocol | Destination | Port | Purpose |
+|---|---|---|---|---|---|
+| 1 | Pass | Any | VICTIMS subnets | Any | Legacy to Victims |
+
+## AZURESOC
+
+| # | Action | Protocol | Destination | Port | Purpose |
+|---|---|---|---|---|---|
+| 1 | Pass | ICMP echo | AZURESOC address | n/a | Tunnel test |
+| 2 | Pass | TCP | 10.10.10.10 | 1514-1515 | Wazuh agent on the Azure VM |
+
+The source for AZURESOC is the Azure VM's tunnel address, 10.99.0.1. For every other zone it is the zone's own subnet.
